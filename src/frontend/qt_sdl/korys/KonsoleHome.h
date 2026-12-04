@@ -37,7 +37,7 @@ struct Theme
   QString slug;              // "gamecube": log tag, release prefix, log folder
   QColor ink, panel, accent, accent2;
   QColor ok;                 // the status line when all went well (errors are Alert())
-  QString article = "a";     // "a GameCube", "an Xbox"
+  QString article = QStringLiteral("a");     // "a GameCube", "an Xbox"
   Glyph glyph = Glyph::Disc;
   QString hint;              // ".iso / .rvz / .gcm / .ciso"
   QStringList extensions;    // lower case, no dot
@@ -45,6 +45,8 @@ struct Theme
 
 // The theme for an app, by slug (gamecube, wii, ps2, ds, 3ds, psp, xbox, switch).
 Theme ThemeFor(const QString& slug);
+// Which app this is: the launcher sets KONSOLE_SLUG (one emulator can serve two apps: GameCube and Wii).
+QString SlugFromEnv(const QString& fallback);
 const QColor& Text();
 const QColor& Dim();
 const QColor& Alert();
