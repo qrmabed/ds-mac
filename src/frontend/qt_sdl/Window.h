@@ -100,9 +100,17 @@ public:
     ScreenPanel* panel;
 };*/
 
+namespace Konsole { class Home; }
+class QStackedWidget;
+
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
+
+    // korys kool konsoles: the home screen (drop a game) in front of the game view
+    QStackedWidget* korysStack = nullptr;
+    Konsole::Home* korysHome = nullptr;
+    void korysPlay(const QString& path, const QString& name, const QString& id);
 
 public:
     explicit MainWindow(int id, EmuInstance* inst, QWidget* parent = nullptr);

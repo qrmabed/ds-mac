@@ -53,8 +53,9 @@ DefaultList<int> DefaultInts =
     {"Instance*.Window*.Width", 256},
     {"Instance*.Window*.Height", 384},
     {"Screen.VSyncInterval", 1},
-    {"3D.Renderer", renderer3D_Software},
-    {"3D.GL.ScaleFactor", 1},
+    // korys kool konsoles: fast defaults for an Apple M2 (the player's own changes are kept)
+    {"3D.Renderer", renderer3D_OpenGL},
+    {"3D.GL.ScaleFactor", 3},
 #ifdef JIT_ENABLED
     {"JIT.MaxBlockSize", 32},
 #endif
@@ -99,11 +100,13 @@ DefaultList<bool> DefaultBools =
     {"3D.Soft.Threaded", true},
     {"3D.GL.HiresCoordinates", true},
     {"LimitFPS", true},
-    {"Instance*.Window*.ShowOSD", true},
+    {"Screen.UseGL", true},
+    {"Instance*.Window*.ShowOSD", false},
     {"Emu.DirectBoot", true},
     {"Instance*.DS.Battery.LevelOkay", true},
     {"Instance*.DSi.Battery.Charging", true},
 #ifdef JIT_ENABLED
+    {"JIT.Enable", true},
     {"JIT.BranchOptimisations", true},
     {"JIT.LiteralOptimisations", true},
 #ifndef __APPLE__
@@ -117,7 +120,7 @@ DefaultList<std::string> DefaultStrings =
 {
     {"DLDI.ImagePath",                  "dldi.bin"},
     {"DSi.SD.ImagePath",                "dsisd.bin"},
-    {"Instance*.Firmware.Username",     "melonDS"}
+    {"Instance*.Firmware.Username",     "Player"}
 };
 
 DefaultList<double> DefaultDoubles =

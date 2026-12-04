@@ -1,0 +1,52 @@
+# korys kool konsoles: builds the DS app's emulator (melonDS + the family's home screen) for Apple-chip Macs.
+# The finished app is put together on sophia (make-ds-app): it adds the icon, launcher and log key there.
+name: ds-mac
+
+on:
+  push:
+    branches: [ds]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    env:
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg_cache,readwrite
+      MELONDS_GIT_BRANCH: ${{ github.ref }}
+      MELONDS_GIT_HASH: ${{ github.sha }}
+      MELONDS_BUILD_PROVIDER: korys kool konsoles
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools for building packages
+        run: brew install autoconf automake autoconf-archive libtool python-setuptools
+      - uses: lukka/get-cmake@latest
+      - name: Restore the library cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/vcpkg_cache
+          key: vcpkg-arm64-osx-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-arm64-osx-
+      - uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgJsonGlob: vcpkg.json
+      - name: Build (tuned for Apple M-series: -mcpu=apple-m2, link-time optimisation)
+        uses: lukka/run-cmake@v10
+        with:
+          configurePreset: release-mac-arm64
+          buildPreset: release-mac-arm64
+          configurePresetAdditionalArgs: "['-DMELONDS_EMBED_BUILD_INFO=ON', '-DCMAKE_C_FLAGS=-mcpu=apple-m2', '-DCMAKE_CXX_FLAGS=-mcpu=apple-m2', '-DENABLE_LTO_RELEASE=ON']"
+      - name: Save the library cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/vcpkg_cache
+          key: vcpkg-arm64-osx-${{ hashFiles('vcpkg.json') }}
+      - name: Pack
+        run: |
+          cd build/release-mac-arm64
+          zip -r -y ../../ds-macos-arm64.zip melonDS.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ds-macos-arm64
+          path: ds-macos-arm64.zip
+          retention-days: 14

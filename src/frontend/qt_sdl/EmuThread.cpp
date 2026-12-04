@@ -16,6 +16,7 @@
     with melonDS. If not, see http://www.gnu.org/licenses/.
 */
 
+#include "korys/DSKorys.h"
 #include <stdlib.h>
 #include <time.h>
 #include <stdio.h>
@@ -425,8 +426,8 @@ void EmuThread::run()
                 if (winUpdateFreq < 1)
                     winUpdateFreq = 1;
                     
-                double actualfps = (59.8261 * 263.0) / nlines;
-                snprintf(melontitle, sizeof(melontitle), "[%d/%.0f] melonDS " MELONDS_VERSION, fps, actualfps);
+                Korys::FPS.store(double(fps));
+                snprintf(melontitle, sizeof(melontitle), "DS - %s", Korys::Title().toUtf8().left(80).constData());
                 changeWindowTitle(melontitle);
             }
         }
@@ -439,7 +440,8 @@ void EmuThread::run()
 
             emit windowUpdate();
 
-            snprintf(melontitle, sizeof(melontitle), "melonDS " MELONDS_VERSION);
+            Korys::FPS.store(0.0);
+            snprintf(melontitle, sizeof(melontitle), "DS - %s (paused)", Korys::Title().toUtf8().left(80).constData());
             changeWindowTitle(melontitle);
 
             SDL_Delay(75);

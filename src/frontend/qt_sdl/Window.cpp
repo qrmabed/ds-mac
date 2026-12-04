@@ -16,6 +16,8 @@
     with melonDS. If not, see http://www.gnu.org/licenses/.
 */
 
+#include <QStackedWidget>
+#include "korys/DSKorys.h"
 #include "NDS.h"
 #include <stdlib.h>
 #include <time.h>
@@ -259,7 +261,7 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
 
     showOSD = windowCfg.GetBool("ShowOSD");
 
-    setWindowTitle("melonDS " MELONDS_VERSION);
+    setWindowTitle("DS");
     setAttribute(Qt::WA_DeleteOnClose);
     setAcceptDrops(true);
     setFocusPolicy(Qt::ClickFocus);
@@ -686,12 +688,17 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
             actMPNewInstance->setText("Fart");
     }
 
-#ifdef Q_OS_MAC
-    QPoint screenCenter = screen()->availableGeometry().center();
-    QRect frameGeo = frameGeometry();
-    frameGeo.moveCenter(screenCenter);
-    move(frameGeo.topLeft());
-#endif
+    // korys kool konsoles: first open = 1280x720 in the middle of the screen; a saved size that doesn't fit the
+    // screen (closed while full screen) opens at 1280x720 again, so the window can never get stuck screen-sized
+    const QRect avail = screen()->availableGeometry();
+    auto korysDefaultSize = [&] {
+        setWindowState(Qt::WindowNoState);
+        resize(std::min(1280, avail.width()), std::min(720, avail.height()));
+        QRect frameGeo = frameGeometry();
+        frameGeo.moveCenter(avail.center());
+        move(frameGeo.topLeft());
+    };
+    korysDefaultSize();
 
     std::string geom = windowCfg.GetString("Geometry");
     if (!geom.empty())
@@ -701,7 +708,9 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
         if (!dec.isEmpty())
             restoreGeometry(dec);
         // if the window was closed in fullscreen do not restore this
-        setWindowState(windowState() & ~Qt::WindowFullScreen);
+        setWindowState(windowState() & ~(Qt::WindowFullScreen | Qt::WindowMaximized));
+        if (width() < 400 || height() < 300 || width() >= avail.width() || height() >= avail.height())
+            korysDefaultSize();
     }
     show();
 
@@ -828,6 +837,7 @@ void MainWindow::saveEnabled(bool enabled)
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
+    Konsole::ThePerf().Stop();  // the play log: "stop" even when the app is closed mid-game
     if (emuInstance)
     {
         if (windowID == 0)
@@ -899,7 +909,17 @@ void MainWindow::createScreenPanel()
         panel = panelNative;
         panel->show();
     }
-    setCentralWidget(panel);
+    // korys kool konsoles: Home and the game view share the window; Home shows whenever no game runs
+    if (!korysStack)
+    {
+        korysStack = new QStackedWidget(this);
+        korysHome = new Konsole::Home(Konsole::ThemeFor("ds"), emuDirectory, Korys::ReadNDS, {}, korysStack);
+        korysStack->addWidget(korysHome);
+        connect(korysHome, &Konsole::Home::LaunchRequested, this, &MainWindow::korysPlay);
+        setCentralWidget(korysStack);
+    }
+    korysStack->addWidget(panel);
+    korysStack->setCurrentWidget(emuThread->emuIsActive() ? static_cast<QWidget*>(panel) : korysHome);
 
     if (hasMenu)
         actScreenFiltering->setEnabled(hasOGL);
@@ -1031,7 +1051,7 @@ void MainWindow::dropEvent(QDropEvent* event)
     {
         if (!emuThread->bootROM(file, errorstr))
         {
-            QMessageBox::critical(this, "melonDS", errorstr);
+            QMessageBox::critical(this, "DS", errorstr);
             return;
         }
 
@@ -1046,7 +1066,7 @@ void MainWindow::dropEvent(QDropEvent* event)
     {
         if (!emuThread->insertCart(file, true, errorstr))
         {
-            QMessageBox::critical(this, "melonDS", errorstr);
+            QMessageBox::critical(this, "DS", errorstr);
             return;
         }
 
@@ -1054,7 +1074,7 @@ void MainWindow::dropEvent(QDropEvent* event)
     }
     else
     {
-        QMessageBox::critical(this, "melonDS", "The file could not be recognized as a DS or GBA ROM.");
+        QMessageBox::critical(this, "DS", "The file could not be recognized as a DS or GBA ROM.");
         return;
     }
 }
@@ -1105,7 +1125,7 @@ bool MainWindow::verifySetup()
     QString res = emuInstance->verifySetup();
     if (!res.isEmpty())
     {
-         QMessageBox::critical(this, "melonDS", res);
+         QMessageBox::critical(this, "DS", res);
          return false;
     }
 
@@ -1129,7 +1149,7 @@ bool MainWindow::preloadROMs(QStringList file, QStringList gbafile, bool boot)
     {
         if (!emuThread->insertCart(gbafile, true, errorstr))
         {
-            QMessageBox::critical(this, "melonDS", errorstr);
+            QMessageBox::critical(this, "DS", errorstr);
             return false;
         }
 
@@ -1143,7 +1163,7 @@ bool MainWindow::preloadROMs(QStringList file, QStringList gbafile, bool boot)
         {
             if (!emuThread->bootROM(file, errorstr))
             {
-                QMessageBox::critical(this, "melonDS", errorstr);
+                QMessageBox::critical(this, "DS", errorstr);
                 return false;
             }
         }
@@ -1151,7 +1171,7 @@ bool MainWindow::preloadROMs(QStringList file, QStringList gbafile, bool boot)
         {
             if (!emuThread->insertCart(file, false, errorstr))
             {
-                QMessageBox::critical(this, "melonDS", errorstr);
+                QMessageBox::critical(this, "DS", errorstr);
                 return false;
             }
         }
@@ -1165,7 +1185,7 @@ bool MainWindow::preloadROMs(QStringList file, QStringList gbafile, bool boot)
     {
         if (!emuThread->bootFirmware(errorstr))
         {
-            QMessageBox::critical(this, "melonDS", errorstr);
+            QMessageBox::critical(this, "DS", errorstr);
             return false;
         }
     }
@@ -1187,7 +1207,7 @@ QStringList MainWindow::splitArchivePath(const QString& filename, bool useMember
         const QStringList filenameParts = filename.split('|');
         if (filenameParts.size() > 2)
         {
-            QMessageBox::warning(this, "melonDS", "This path contains too many '|'.");
+            QMessageBox::warning(this, "DS", "This path contains too many '|'.");
             return {};
         }
 
@@ -1196,14 +1216,14 @@ QStringList MainWindow::splitArchivePath(const QString& filename, bool useMember
             const QString archive = filenameParts.at(0);
             if (!QFileInfo(archive).exists())
             {
-                QMessageBox::warning(this, "melonDS", "This archive does not exist.");
+                QMessageBox::warning(this, "DS", "This archive does not exist.");
                 return {};
             }
 
             const QString subfile = filenameParts.at(1);
             if (!Archive::ListArchive(archive).contains(subfile))
             {
-                QMessageBox::warning(this, "melonDS", "This archive does not contain the desired file.");
+                QMessageBox::warning(this, "DS", "This archive does not contain the desired file.");
                 return {};
             }
 
@@ -1214,7 +1234,7 @@ QStringList MainWindow::splitArchivePath(const QString& filename, bool useMember
 
     if (!QFileInfo(filename).exists())
     {
-        QMessageBox::warning(this, "melonDS", "This ROM file does not exist.");
+        QMessageBox::warning(this, "DS", "This ROM file does not exist.");
         return {};
     }
 
@@ -1240,9 +1260,9 @@ QString MainWindow::pickFileFromArchive(QString archiveFileName)
     if (archiveROMList.size() <= 1)
     {
         if (!archiveROMList.isEmpty() && archiveROMList.at(0) == "OK")
-            QMessageBox::warning(this, "melonDS", "This archive is empty.");
+            QMessageBox::warning(this, "DS", "This archive is empty.");
         else
-            QMessageBox::critical(this, "melonDS", "This archive could not be read. It may be corrupt or you don't have the permissions.");
+            QMessageBox::critical(this, "DS", "This archive could not be read. It may be corrupt or you don't have the permissions.");
         return QString();
     }
 
@@ -1260,7 +1280,7 @@ QString MainWindow::pickFileFromArchive(QString archiveFileName)
 
     if (archiveROMList.isEmpty())
     {
-        QMessageBox::warning(this, "melonDS", "This archive does not contain any supported ROMs.");
+        QMessageBox::warning(this, "DS", "This archive does not contain any supported ROMs.");
         return QString();
     }
 
@@ -1269,7 +1289,7 @@ QString MainWindow::pickFileFromArchive(QString archiveFileName)
 
     bool ok;
     const QString toLoad = QInputDialog::getItem(
-        this, "melonDS",
+        this, "DS",
         "This archive contains multiple files. Select which ROM you want to load.",
         archiveROMList.toList(), 0, false, &ok
     );
@@ -1368,7 +1388,7 @@ void MainWindow::onOpenFile()
     QString errorstr;
     if (!emuThread->bootROM(file, errorstr))
     {
-        QMessageBox::critical(this, "melonDS", errorstr);
+        QMessageBox::critical(this, "DS", errorstr);
         return;
     }
 
@@ -1481,7 +1501,7 @@ void MainWindow::onClickRecentFile()
     QString errorstr;
     if (!emuThread->bootROM(file, errorstr))
     {
-        QMessageBox::critical(this, "melonDS", errorstr);
+        QMessageBox::critical(this, "DS", errorstr);
         return;
     }
 
@@ -1500,7 +1520,7 @@ void MainWindow::onBootFirmware()
     QString errorstr;
     if (!emuThread->bootFirmware(errorstr))
     {
-        QMessageBox::critical(this, "melonDS", errorstr);
+        QMessageBox::critical(this, "DS", errorstr);
         return;
     }
 }
@@ -1514,7 +1534,7 @@ void MainWindow::onInsertCart()
     QString errorstr;
     if (!emuThread->insertCart(file, false, errorstr))
     {
-        QMessageBox::critical(this, "melonDS", errorstr);
+        QMessageBox::critical(this, "DS", errorstr);
         return;
     }
 
@@ -1536,7 +1556,7 @@ void MainWindow::onInsertGBACart()
     QString errorstr;
     if (!emuThread->insertCart(file, true, errorstr))
     {
-        QMessageBox::critical(this, "melonDS", errorstr);
+        QMessageBox::critical(this, "DS", errorstr);
         return;
     }
 
@@ -1551,7 +1571,7 @@ void MainWindow::onInsertGBAAddon()
     QString errorstr;
     if (!emuThread->insertGBAAddon(type, errorstr))
     {
-        QMessageBox::critical(this, "melonDS", errorstr);
+        QMessageBox::critical(this, "DS", errorstr);
         return;
     }
 
@@ -1661,14 +1681,14 @@ void MainWindow::onImportSavefile()
 
     if (!Platform::FileExists(path.toStdString()))
     {
-        QMessageBox::critical(this, "melonDS", "Could not open the given savefile.");
+        QMessageBox::critical(this, "DS", "Could not open the given savefile.");
         return;
     }
 
     if (emuThread->emuIsActive())
     {
         if (QMessageBox::warning(this,
-                        "melonDS",
+                        "DS",
                         "The emulation will be reset and the current savefile overwritten.",
                         QMessageBox::Ok, QMessageBox::Cancel) != QMessageBox::Ok)
         {
@@ -1678,7 +1698,7 @@ void MainWindow::onImportSavefile()
 
     if (!emuThread->importSavefile(path))
     {
-        QMessageBox::critical(this, "melonDS", "Could not import the given savefile.");
+        QMessageBox::critical(this, "DS", "Could not import the given savefile.");
         return;
     }
 }
@@ -1841,7 +1861,7 @@ bool MainWindow::lanWarning(bool host)
             "If you "+verb+" a LAN game now, all secondary instances will be closed.\n\n"
             "Do you wish to continue?";
 
-    auto res = QMessageBox::warning(this, "melonDS", msg, QMessageBox::Yes|QMessageBox::No, QMessageBox::No);
+    auto res = QMessageBox::warning(this, "DS", msg, QMessageBox::Yes|QMessageBox::No, QMessageBox::No);
     if (res == QMessageBox::No)
         return false;
 
@@ -2243,8 +2263,31 @@ void MainWindow::onScreenEmphasisToggled()
     emit screenLayoutChange();
 }
 
+void MainWindow::korysPlay(const QString& path, const QString& name, const QString& id)
+{
+    if (!verifySetup())
+        return;
+    QString errorstr;
+    Korys::SetTitle(name);
+    if (!emuThread->bootROM({path}, errorstr))
+    {
+        Konsole::Log(QStringLiteral("rejected file=%1 why=%2").arg(Konsole::Quote(QFileInfo(path).fileName()), Konsole::Quote(errorstr)));
+        korysHome->ShowStatus(errorstr, true);
+        return;
+    }
+    Konsole::Log(QStringLiteral("play title=%1 id=%2 file=%3 %4")
+                     .arg(Konsole::Quote(name), id, Konsole::Quote(QFileInfo(path).fileName()), Korys::Summary()));
+    recentFileList.removeAll(path);
+    recentFileList.prepend(path);
+    updateRecentFilesMenu();
+    updateCartInserted(false);
+}
+
 void MainWindow::onEmuStart()
 {
+    if (korysStack && panel)
+        korysStack->setCurrentWidget(panel);
+    Konsole::ThePerf().Start(Korys::Title(), [] { return Korys::FPS.load(); }, Korys::Summary);
     if (!hasMenu) return;
 
     for (int i = 1; i < 9; i++)
@@ -2270,6 +2313,14 @@ void MainWindow::onEmuStart()
 
 void MainWindow::onEmuStop()
 {
+    Konsole::ThePerf().Stop();
+    if (korysStack && korysHome)
+    {
+        korysStack->setCurrentWidget(korysHome);
+        korysHome->Refresh();
+        korysHome->setFocus();
+    }
+    setWindowTitle("DS");
     if (!hasMenu) return;
 
     for (int i = 0; i < 9; i++)
