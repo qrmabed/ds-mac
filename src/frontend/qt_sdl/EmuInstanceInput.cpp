@@ -24,6 +24,7 @@
 #include "SDL_sensor.h"
 #include "main.h"
 #include "Config.h"
+#include "korys/DSKorys.h"
 
 using namespace melonDS;
 
@@ -429,6 +430,17 @@ void EmuInstance::inputProcess()
     {
         openJoystick();
     }
+    // korys kool konsoles: tell Home when a pad comes or goes (the status line, the play log, the auto layout)
+    if (instanceID == 0)
+    {
+        static SDL_JoystickID korysLast = -1;
+        const SDL_JoystickID now = joystick ? SDL_JoystickInstanceID(joystick) : -1;
+        if (now != korysLast)
+        {
+            korysLast = now;
+            Korys::PadChanged(joystick ? QString::fromUtf8(SDL_JoystickName(joystick)) : QString());
+        }
+    }
 
     joyInputMask = 0xFFF;
     if (joystick)
@@ -465,4 +477,53 @@ void EmuInstance::touchScreen(int x, int y)
 void EmuInstance::releaseScreen()
 {
     isTouching = false;
+}
+
+// korys kool konsoles: plug and play. SDL knows where a pad's buttons are (its standard layout); the DS buttons go
+// by position: A = the right face button, B = the bottom one, X = the top one, Y = the left one; the d-pad and the
+// left stick both work as the d-pad.
+bool EmuInstance::korysPadMapping(int* out)
+{
+    SDL_LockMutex(joyMutex.get());
+    const bool ok = controller != nullptr;
+    if (ok)
+    {
+        auto button = [this](SDL_GameControllerButton b, int axisDir) -> int {
+            const SDL_GameControllerButtonBind bind = SDL_GameControllerGetBindForButton(controller, b);
+            switch (bind.bindType)
+            {
+            case SDL_CONTROLLER_BINDTYPE_BUTTON:
+                return bind.value.button;
+            case SDL_CONTROLLER_BINDTYPE_HAT:
+                return 0x100 | (bind.value.hat.hat << 4) | bind.value.hat.hat_mask;
+            case SDL_CONTROLLER_BINDTYPE_AXIS:
+                return 0xFFFF | 0x10000 | (axisDir << 20) | (bind.value.axis << 24);
+            default:
+                return -1;
+            }
+        };
+        // a d-pad direction plus the same direction on the left stick (one mapping holds a button and an axis)
+        auto dpad = [this, &button](SDL_GameControllerButton b, SDL_GameControllerAxis stick, int dir) -> int {
+            int v = button(b, dir);
+            const SDL_GameControllerButtonBind bind = SDL_GameControllerGetBindForAxis(controller, stick);
+            if (bind.bindType != SDL_CONTROLLER_BINDTYPE_AXIS || bind.value.axis > 15 || (v != -1 && (v & 0x10000)))
+                return v;
+            return (v == -1 ? 0xFFFF : (v & 0xFFFF)) | 0x10000 | (dir << 20) | (bind.value.axis << 24);
+        };
+        // buttonNames order: A B Select Start Right Left Up Down R L X Y; axis direction 0 = +, 1 = -, 2 = trigger
+        out[0] = button(SDL_CONTROLLER_BUTTON_B, 2);              // A: right face button
+        out[1] = button(SDL_CONTROLLER_BUTTON_A, 2);              // B: bottom
+        out[2] = button(SDL_CONTROLLER_BUTTON_BACK, 2);
+        out[3] = button(SDL_CONTROLLER_BUTTON_START, 2);
+        out[4] = dpad(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, SDL_CONTROLLER_AXIS_LEFTX, 0);
+        out[5] = dpad(SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_AXIS_LEFTX, 1);
+        out[6] = dpad(SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_AXIS_LEFTY, 1);
+        out[7] = dpad(SDL_CONTROLLER_BUTTON_DPAD_DOWN, SDL_CONTROLLER_AXIS_LEFTY, 0);
+        out[8] = button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, 2);
+        out[9] = button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER, 2);
+        out[10] = button(SDL_CONTROLLER_BUTTON_Y, 2);             // X: top
+        out[11] = button(SDL_CONTROLLER_BUTTON_X, 2);             // Y: left
+    }
+    SDL_UnlockMutex(joyMutex.get());
+    return ok;
 }

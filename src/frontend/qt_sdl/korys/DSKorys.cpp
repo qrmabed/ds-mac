@@ -1,10 +1,16 @@
 // korys kool konsoles: the DS app's own pieces.
 #include "DSKorys.h"
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QMenu>
+#include <QMenuBar>
 #include <QMutex>
+#include <QTimer>
+
+#include <SDL2/SDL.h>
 
 #include "../Config.h"
 
@@ -44,6 +50,65 @@ QString Title()
 {
   QMutexLocker l(&s_lock);
   return s_title;
+}
+
+namespace
+{
+QString s_pad;  // UI thread only
+std::function<void(const QString&, bool)> s_onPad;
+}  // namespace
+
+void PadChanged(const QString& name)
+{
+  QMetaObject::invokeMethod(
+      qApp,
+      [name] {
+        const QString was = s_pad;
+        s_pad = name;
+        if (!s_onPad)
+          return;
+        if (!was.isEmpty())
+          s_onPad(was, false);
+        if (!name.isEmpty())
+          s_onPad(name, true);
+      },
+      Qt::QueuedConnection);
+}
+
+void OnPad(std::function<void(const QString& name, bool connected)> handler)
+{
+  s_onPad = std::move(handler);
+  if (s_onPad && !s_pad.isEmpty())
+    s_onPad(s_pad, true);
+}
+
+QString PadName() { return s_pad; }
+
+void TestPad()
+{
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+  const int seconds = qEnvironmentVariableIntValue("KONSOLE_TEST_PAD");
+  if (seconds <= 0)
+    return;
+  QTimer::singleShot(4000, qApp, [seconds] {
+    SDL_VirtualJoystickDesc desc;
+    SDL_zero(desc);
+    desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+    desc.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+    desc.naxes = SDL_CONTROLLER_AXIS_MAX;
+    desc.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
+    desc.name = "Korys Test Pad";
+    const int index = SDL_JoystickAttachVirtualEx(&desc);
+    if (index < 0)
+      return;
+    const SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(index);
+    QTimer::singleShot(seconds * 1000, qApp, [id] {
+      for (int i = 0; i < SDL_NumJoysticks(); i++)
+        if (SDL_JoystickGetDeviceInstanceID(i) == id)
+          SDL_JoystickDetachVirtual(i);
+    });
+  });
+#endif
 }
 
 QString Summary()
@@ -116,5 +181,44 @@ Konsole::GameInfo ReadNDS(const QString& path)
     }
   }
   return info;
+}
+void TestMenus(QMenuBar* bar)
+{
+  const int seconds = qEnvironmentVariableIntValue("KONSOLE_TEST_MENUS");
+  if (seconds <= 0 || !bar)
+    return;
+  QTimer::singleShot(seconds * 1000, bar, [bar] {
+    for (QAction* top : bar->actions())
+    {
+      QMenu* menu = top->menu();
+      if (!menu)
+        continue;
+      emit menu->aboutToShow();
+      Konsole::Log(QStringLiteral("menu %1").arg(Konsole::Quote(menu->title())));
+      for (QAction* a : menu->actions())
+        if (!a->isSeparator())
+          Konsole::Log(QStringLiteral("menu   item=%1 keys=%2 enabled=%3 checked=%4")
+                           .arg(Konsole::Quote(a->text()), a->shortcut().toString())
+                           .arg(a->isEnabled() ? 1 : 0)
+                           .arg(a->isCheckable() ? (a->isChecked() ? "yes" : "no") : "-"));
+    }
+    // KONSOLE_TEST_TRIGGER="Save State,Pause,Back to Home": then click those items, 2 s apart
+    int at = 0;
+    for (const QString& name : qEnvironmentVariable("KONSOLE_TEST_TRIGGER").split(QLatin1Char(','), Qt::SkipEmptyParts))
+      QTimer::singleShot(2000 * ++at, bar, [bar, name] {
+        for (QAction* top : bar->actions())
+          if (QMenu* menu = top->menu())
+          {
+            emit menu->aboutToShow();
+            for (QAction* a : menu->actions())
+              if (a->text() == name)
+              {
+                Konsole::Log(QStringLiteral("menu click=%1").arg(Konsole::Quote(name)));
+                a->trigger();
+                return;
+              }
+          }
+      });
+  });
 }
 }  // namespace Korys

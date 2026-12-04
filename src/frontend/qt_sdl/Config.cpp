@@ -59,6 +59,19 @@ DefaultList<int> DefaultInts =
 #ifdef JIT_ENABLED
     {"JIT.MaxBlockSize", 32},
 #endif
+    // korys kool konsoles: the keyboard is Player 1 out of the box (melonDS's classic keys); a pad is mapped on connect
+    {"Instance*.Keyboard.A", Qt::Key_X},
+    {"Instance*.Keyboard.B", Qt::Key_Z},
+    {"Instance*.Keyboard.Select", Qt::Key_Backspace},
+    {"Instance*.Keyboard.Start", Qt::Key_Return},
+    {"Instance*.Keyboard.Right", Qt::Key_Right},
+    {"Instance*.Keyboard.Left", Qt::Key_Left},
+    {"Instance*.Keyboard.Up", Qt::Key_Up},
+    {"Instance*.Keyboard.Down", Qt::Key_Down},
+    {"Instance*.Keyboard.R", Qt::Key_W},
+    {"Instance*.Keyboard.L", Qt::Key_Q},
+    {"Instance*.Keyboard.X", Qt::Key_S},
+    {"Instance*.Keyboard.Y", Qt::Key_A},
     {"Instance*.Firmware.Language", 1},
     {"Instance*.Firmware.BirthdayMonth", 1},
     {"Instance*.Firmware.BirthdayDay", 1},

@@ -278,7 +278,10 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
 
     if (hasMenu)
     {
+        // korys kool konsoles: melonDS's own menus are built (its actions do the work) but never shown; the family's
+        // menu bar (Konsole::InstallMenuBar, below) is the only one
         QMenuBar * menubar = new QMenuBar();
+        menubar->setNativeMenuBar(false);
         {
             QMenu * menu = menubar->addMenu("File");
 
@@ -682,7 +685,8 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
             });
         }
 
-        setMenuBar(menubar);
+        menubar->setParent(this);
+        menubar->hide();
 
         if (localCfg.GetString("Firmware.Username") == "Arisotura")
             actMPNewInstance->setText("Fart");
@@ -716,6 +720,8 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
 
     panel = nullptr;
     createScreenPanel();
+    if (hasMenu && windowID == 0 && emuInstance->getInstanceID() == 0)
+        korysMenus();
 
     if (hasMenu)
     {
@@ -2281,6 +2287,76 @@ void MainWindow::korysPlay(const QString& path, const QString& name, const QStri
     recentFileList.prepend(path);
     updateRecentFilesMenu();
     updateCartInserted(false);
+}
+
+// korys kool konsoles: the family's Mac menu bar (common/DESIGN.md, "Menus"), on melonDS's own actions
+void MainWindow::korysMenus()
+{
+    Konsole::MenuActions a;
+    a.about = [this] { actAbout->trigger(); };
+    a.settings = [this] { onOpenVideoSettings(); };
+    a.controllers = [this] { onOpenInputConfig(); };
+    a.playing = [this] { return emuThread->emuIsActive(); };
+    a.paused = [this] { return actPause->isChecked(); };
+    a.pause = [this] { actPause->trigger(); };
+    a.restart = [this] { onReset(); };
+    a.saveState = [this] { actSaveState[1]->trigger(); };
+    a.loadState = [this] {
+        actLoadState[1]->setEnabled(true);  // melonDS's own check says when slot 1 is still empty
+        actLoadState[1]->trigger();
+    };
+    a.stop = [this] { onStop(); };
+    a.fullScreen = [this] { toggleFullscreen(); };
+    a.players = [] {
+        const QString pad = Korys::PadName();
+        return pad.isEmpty() ? QStringList() : QStringList{QStringLiteral("Player 1: %1").arg(pad)};
+    };
+    Korys::TestMenus(Konsole::InstallMenuBar(this, korysHome, a));
+    Korys::OnPad([this](const QString& name, bool connected) { korysPad(name, connected); });
+    Korys::TestPad();
+}
+
+// korys kool konsoles: a pad came or went. Player 1 gets it with the DS layout by position, unless the player set
+// up their own mapping in Controller Settings (then that mapping stays).
+void MainWindow::korysPad(const QString& name, bool connected)
+{
+    Konsole::Log(QStringLiteral("controller player=1 name=%1 event=%2")
+                     .arg(Konsole::Quote(name), connected ? QStringLiteral("connected") : QStringLiteral("disconnected")));
+    if (!connected)
+    {
+        if (korysHome)
+            korysHome->ShowStatus(QStringLiteral("%1 disconnected").arg(name));
+        return;
+    }
+    if (korysHome)
+        korysHome->ShowStatus(QStringLiteral("Player 1: %1").arg(name));
+
+    Config::Table joycfg = localCfg.GetTable("Joystick");
+    QStringList now;
+    bool unmapped = true;
+    for (int i = 0; i < 12; i++)
+    {
+        const int v = joycfg.GetInt(EmuInstance::buttonNames[i]);
+        now << QString::number(v);
+        if (v != -1)
+            unmapped = false;
+    }
+    // the layout this app filled in last time; anything else is the player's own
+    if (!unmapped && now.join(',') != localCfg.GetQString("KorysPadLayout"))
+        return;
+    int layout[12];
+    if (!emuInstance->korysPadMapping(layout))
+        return;  // a pad SDL has no standard layout for: Controller Settings… maps it by hand
+    QStringList made;
+    for (int i = 0; i < 12; i++)
+    {
+        joycfg.SetInt(EmuInstance::buttonNames[i], layout[i]);
+        made << QString::number(layout[i]);
+    }
+    localCfg.SetQString("KorysPadLayout", made.join(','));
+    localCfg.SetInt("JoystickID", emuInstance->getJoystickID());
+    Config::Save();
+    emuInstance->inputLoadConfig();
 }
 
 void MainWindow::onEmuStart()

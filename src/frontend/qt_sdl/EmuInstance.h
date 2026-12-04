@@ -156,6 +156,9 @@ public:
     int getJoystickID() { return joystickID; }
     SDL_Joystick* getJoystick() { return joystick; }
     std::shared_ptr<SDL_mutex> getJoyMutex() { return joyMutex; }
+    // korys kool konsoles: the DS buttons by position from SDL's standard pad layout, for the pad open now
+    // (out = 12 values in buttonNames order); false when the pad has no standard layout
+    bool korysPadMapping(int* out);
 
     void touchScreen(int x, int y);
     void releaseScreen();

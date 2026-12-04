@@ -111,6 +111,8 @@ class MainWindow : public QMainWindow
     QStackedWidget* korysStack = nullptr;
     Konsole::Home* korysHome = nullptr;
     void korysPlay(const QString& path, const QString& name, const QString& id);
+    void korysMenus();
+    void korysPad(const QString& name, bool connected);
 
 public:
     explicit MainWindow(int id, EmuInstance* inst, QWidget* parent = nullptr);

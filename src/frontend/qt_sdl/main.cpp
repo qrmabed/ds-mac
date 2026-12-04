@@ -331,6 +331,21 @@ int main(int argc, char** argv)
                               "DS",
                               "Unable to write to config.\nPlease check the write permissions of the folder you placed melonDS in.");
 
+    // korys kool konsoles: game saves, save states and cheats live in the settings folder (File > Show Saves in
+    // Finder), never next to the player's games; a folder the player picked in Path settings is kept
+    {
+        Config::Table cfg = Config::GetLocalTable(0);
+        const char* korysPaths[][2] = {{"SaveFilePath", "saves"}, {"SavestatePath", "states"}, {"CheatFilePath", "cheats"}};
+        for (auto& p : korysPaths)
+            if (cfg.GetString(p[0]).empty())
+            {
+                const QString dir = emuDirectory + QDir::separator() + p[1];
+                QDir().mkpath(dir);
+                cfg.SetQString(p[0], dir);
+            }
+        Config::Save();
+    }
+
     camStarted[0] = false;
     camStarted[1] = false;
     camManager[0] = new CameraManager(0, 640, 480, true);
