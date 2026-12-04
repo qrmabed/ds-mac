@@ -29,7 +29,7 @@ jobs:
       - uses: lukka/run-vcpkg@v11
         with:
           vcpkgJsonGlob: vcpkg.json
-      - name: Build (tuned for Apple M-series: -mcpu=apple-m2, link-time optimisation)
+      - name: "Build, tuned for Apple M-series (-mcpu=apple-m2, link-time optimisation)"
         uses: lukka/run-cmake@v10
         with:
           configurePreset: release-mac-arm64
