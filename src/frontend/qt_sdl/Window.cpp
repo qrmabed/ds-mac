@@ -716,6 +716,7 @@ MainWindow::MainWindow(int id, EmuInstance* inst, QWidget* parent) :
         if (width() < 400 || height() < 300 || width() >= avail.width() || height() >= avail.height())
             korysDefaultSize();
     }
+    Konsole::CoverWindow(this);  // from jungleLauncher: no frame, the whole screen, before it is first seen
     show();
 
     panel = nullptr;
@@ -2231,6 +2232,7 @@ void MainWindow::onTitleUpdate(QString title)
 
 void MainWindow::toggleFullscreen()
 {
+    if (Konsole::FromLauncher()) return;  // the window covers the screen already; the Mac's own full screen would slide away
     if (!isFullScreen())
     {
         showFullScreen();
