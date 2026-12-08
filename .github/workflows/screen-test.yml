@@ -1,0 +1,55 @@
+# korys kool konsoles: a look at a real Mac's screen while a console app is opened from a store-like window.
+# Not a build: it takes the newest finished build of this branch's emulator and takes pictures of the screen.
+name: screen-test
+
+on:
+  push:
+    branches: [screen-test]
+
+jobs:
+  look:
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: screentest
+      - name: Fetch the newest emulator build
+        run: |
+          mkdir -p screentest/work && cd screentest/work
+          RUN=$(gh run list -R "$GITHUB_REPOSITORY" -w ds-mac -s success -L 1 --json databaseId -q '.[0].databaseId')
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n ds-macos-arm64
+          unzip -q ds-macos-arm64.zip
+      - name: Put the test apps together
+        run: |
+          cd screentest/work
+          mkdir -p DS.app/Contents/MacOS DS.app/Contents/Resources/data
+          mv melonDS.app DS.app/Contents/Resources/
+          cp ../DS-Info.plist DS.app/Contents/Info.plist
+          cp ../launcher DS.app/Contents/MacOS/launcher
+          chmod +x DS.app/Contents/MacOS/launcher
+          mkdir -p Store.app/Contents/MacOS
+          cp ../Store-Info.plist Store.app/Contents/Info.plist
+          swiftc -O ../store.swift -o Store.app/Contents/MacOS/store
+          swiftc -O ../windows.swift -o windows
+          codesign --force --deep -s - Store.app
+          sw_vers
+          system_profiler SPDisplaysDataType | grep -i -E "resolution|display" || true
+      - name: "Scene A: as it is today"
+        run: bash screentest/run.sh A-today open plain plain
+      - name: "Scene B: console marked as a part (both settings files)"
+        run: bash screentest/run.sh B-open-element-both open element element
+      - name: "Scene C: console marked as a part (inner settings file only)"
+        run: bash screentest/run.sh C-open-element-inner open plain element
+      - name: "Scene D: started directly, plain"
+        run: bash screentest/run.sh D-direct-plain direct plain plain
+      - name: "Scene E: started directly, marked as a part (inner)"
+        run: bash screentest/run.sh E-direct-element-inner direct plain element
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screen-test
+          path: screentest/out
+          retention-days: 3

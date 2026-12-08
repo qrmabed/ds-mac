@@ -1,0 +1,6 @@
+#!/bin/bash
+# Screen test: the short form of the console app's start script. Like the real one it is a script that then becomes
+# the emulator, which sits in an app folder of its own inside this one.
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+mkdir -p "$HOME/Library/Application Support/DS/logs"
+exec "$HERE/Resources/melonDS.app/Contents/MacOS/melonDS" >> "$HOME/Library/Application Support/DS/logs/test.log" 2>&1
